@@ -36,6 +36,7 @@ export async function POST(request: Request) {
 
     await guardAiRequest(request);
     const { data, searchedUrls, pageAges } = await research({
+    language: body.language,
       messages: [
         {
           role: "user",

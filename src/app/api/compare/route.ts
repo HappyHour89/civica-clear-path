@@ -79,6 +79,7 @@ export async function POST(request: Request) {
 
     await guardAiRequest(request);
     const { data, searchedUrls, pageAges } = await research({
+    language: language,
       messages: [{ role: "user", content }],
       toolName: "submit_comparison",
       toolDescription: "Submit the finished, neutral comparison of the two document versions.",

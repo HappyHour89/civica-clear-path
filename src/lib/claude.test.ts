@@ -68,6 +68,27 @@ describe("research", () => {
     ]);
   });
 
+  it("sends an answer in the wrong language back once to be rewritten", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const english = { answer: "A cloture vote ends debate in the Senate. It needs sixty votes to pass, and it is used to stop a filibuster on a bill.", sources: [] };
+    const korean = { answer: "토론 종결 투표는 상원에서 토론을 끝내는 절차입니다. 통과하려면 60표가 필요하며, 법안에 대한 필리버스터를 멈추는 데 사용됩니다.", sources: [] };
+    const spy = mockResponses(
+      { stop_reason: "tool_use", content: [toolCall("submit_answer", english)] },
+      { stop_reason: "tool_use", content: [toolCall("submit_answer", korean)] },
+    );
+    const { data } = await research({
+      messages: [{ role: "user", content: "q" }],
+      toolName: "submit_answer",
+      toolDescription: "d",
+      schema: FollowUpSchema,
+      maxSearches: 1,
+      language: "ko",
+    });
+    expect(data).toEqual(korean);
+    const retry = spy.mock.calls[1][0] as { messages: { role: string; content: unknown }[] };
+    expect(JSON.stringify(retry.messages.at(-1))).toContain("not written in Korean");
+  });
+
   it("sends the expected request shape", async () => {
     const spy = mockResponses({ stop_reason: "tool_use", content: [toolCall("submit_answer", followUp)] });
     await research({
@@ -455,13 +476,16 @@ describe("POST /api/ask", () => {
   });
 
   it("drops unverified sources and unsafe links before responding", async () => {
-    const spy = mockResponses({
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const englishAnswer = {
       stop_reason: "tool_use",
       content: [
         searchResult("https://www.senate.gov/about/powers-procedures/filibusters-cloture.htm/"),
         toolCall("submit_briefing", sampleBriefing),
       ],
-    });
+    };
+    // Korean was asked for, so the English sample is sent back once for a rewrite.
+    const spy = mockResponses(englishAnswer, englishAnswer);
 
     const response = await askRoute(
       askRequest({ question: "What is the filibuster?", language: "ko", state: "CA" }, "10.0.0.1"),

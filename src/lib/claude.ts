@@ -4,6 +4,8 @@ import { SYSTEM_PROMPT } from "./prompts";
 import { collectSearchResultUrls } from "./sources";
 import { toolInputSchema } from "./schemas";
 import { recordSpend } from "./budget";
+import { answerText, isInLanguage } from "./answerLanguage";
+import { LANGUAGES, type Language } from "./i18n";
 
 const MAX_ROUNDS = 5;
 // Per API call. A full answer with web search usually takes 60–90 seconds;
@@ -91,6 +93,9 @@ type ResearchOptions<T> = {
   maxSearches: number;
   // Called as the research happens, so the page can show live progress.
   onProgress?: (event: ResearchProgress) => void;
+  // The reader's chosen language. An answer written in another language is
+  // sent back once to be rewritten in this one.
+  language?: Language;
 };
 
 export type ResearchProgress =
@@ -166,6 +171,7 @@ async function researchWithTools<T>(
   const searchedUrls = new Set<string>();
   const pageAges = new Map<string, string>();
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, searches: 0 };
+  let languageRetried = false;
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const params = buildRequest(provider, { ...options, messages }, level);
@@ -188,6 +194,28 @@ async function researchWithTools<T>(
       if (!parsed.success) {
         console.error("Claude returned an invalid answer shape", parsed.error.issues);
         throw new CivicaError("The answer came back in an unexpected format. Please try again.", 502);
+      }
+      const language = options.language;
+      if (language && !languageRetried && !isInLanguage(answerText(parsed.data), language)) {
+        // Wrong language: hand the answer back once and ask for a rewrite.
+        languageRetried = true;
+        console.warn("Answer came back in the wrong language; asking for a rewrite", { feature: options.toolName, language });
+        const name = LANGUAGES[language].promptName;
+        messages.push(
+          { role: "assistant", content: response.content },
+          {
+            role: "user",
+            content: [
+              {
+                type: "tool_result",
+                tool_use_id: toolUse.id,
+                is_error: true,
+                content: `Not accepted: this answer is not written in ${name}. The reader chose ${name}. Call ${options.toolName} again with every human-readable field written in ${name}, whatever language the question or document is in. Keep the same facts and sources; do not search again.`,
+              },
+            ],
+          },
+        );
+        continue;
       }
       await recordSpend(logUsage(provider, options.toolName, usage));
       return { data: parsed.data, searchedUrls, pageAges };

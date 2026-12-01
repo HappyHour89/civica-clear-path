@@ -74,6 +74,7 @@ function instructions(region: Region) {
 
 export async function generateEdition(region: Region, language: Language): Promise<StoredEdition> {
   const { data, searchedUrls, pageAges } = await research({
+    language: language,
     messages: [
       {
         role: "user",

@@ -28,6 +28,7 @@ const INSTRUCTIONS = `Retell the explanation in <explanation> so a 10-year-old c
 async function simplify(b: Briefing, language: Language): Promise<Simpler> {
   const explanation = [b.title, b.summary, ...b.what_it_does, ...b.why_it_matters].join("\n");
   const { data } = await research({
+    language: language,
     messages: [
       {
         role: "user",

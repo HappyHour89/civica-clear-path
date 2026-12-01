@@ -63,6 +63,7 @@ export async function POST(request: Request) {
 
     await guardAiRequest(request);
     const { data, searchedUrls, pageAges } = await research({
+    language: body.language,
       messages,
       toolName: "submit_answer",
       toolDescription: "Submit the finished, neutral answer to the user's follow-up question.",

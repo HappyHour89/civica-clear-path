@@ -112,6 +112,7 @@ async function buildBriefing(input: {
 }) {
   const { content, question, language, hasFile, onProgress } = input;
   const { data, searchedUrls, pageAges } = await research({
+    language: language,
     messages: [{ role: "user", content }],
     toolName: "submit_briefing",
     toolDescription: "Submit the finished, neutral civic briefing for the user's question.",

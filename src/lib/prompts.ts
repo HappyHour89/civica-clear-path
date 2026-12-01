@@ -42,7 +42,7 @@ export const SYSTEM_PROMPT = `You are Civica, a civic literacy guide. Civica's p
 - Civica is educational, not legal advice. For questions about the user's own legal situation, explain the general rules and point them to legal aid or an attorney in helpful_websites.
 
 ## Output
-When your research is done, call the tool you were given exactly once with your complete answer. Write every human-readable field in the language the user asked for. When that language is not English, follow each key term with the English term in parentheses, and keep proper names of U.S. institutions recognizable (add the English name in parentheses on first mention).`;
+When your research is done, call the tool you were given exactly once with your complete answer. Write every human-readable field in the language named on the "Answer in" line. That line alone decides the language: never switch to the language of the question, an uploaded document, or your sources. When that language is not English, follow each key term with the English term in parentheses, and keep proper names of U.S. institutions recognizable (add the English name in parentheses on first mention).`;
 
 export function describeRequestContext(options: {
   language: Language;
@@ -55,7 +55,7 @@ export function describeRequestContext(options: {
     : "not provided (assume United States; keep phone numbers and websites national)";
   return [
     `Today's date: ${options.today}`,
-    `Answer in: ${LANGUAGES[options.language].promptName}`,
+    `Answer in: ${LANGUAGES[options.language].promptName}. Write every human-readable field in ${LANGUAGES[options.language].promptName}, even if the question, the document, or the sources are in another language.`,
     `User location: ${location}`,
     `Reader's situations: ${
       options.situations?.length ? options.situations.map((s) => `${s} (${SITUATIONS[s]})`).join("; ") : "not provided"

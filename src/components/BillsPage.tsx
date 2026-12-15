@@ -215,7 +215,8 @@ function FollowedCard(props: {
   t: Dictionary;
   language: Language;
   checking: boolean;
-  failed: boolean;
+  // Why the last check failed, or null.
+  failed: string | null;
   onCheck: () => void;
   onUnfollow: () => void;
   onSeen: () => void;
@@ -268,7 +269,7 @@ function FollowedCard(props: {
           )}
         </Collapse>
         <p className="text-sm text-muted">{bill.status_text}</p>
-        {props.failed && <p className="text-sm text-error-ink">{t.billCheckFailed}</p>}
+        {props.failed && <p className="text-sm text-error-ink">{props.failed}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="soft" onClick={props.onCheck} disabled={props.checking}>
             <motion.svg
@@ -322,7 +323,7 @@ export function BillsPage() {
   const [found, setFound] = useState<Bill | null>(null);
   const [followed, setFollowed] = useState<FollowedBill[]>([]);
   const [checking, setChecking] = useState<Set<string>>(new Set());
-  const [failed, setFailed] = useState<Set<string>>(new Set());
+  const [failed, setFailed] = useState<Map<string, string>>(new Map());
   const [notice, setNotice] = useState<string | null>(null);
   const elapsed = useElapsed(searching);
 
@@ -362,7 +363,7 @@ export function BillsPage() {
 
   async function check(keys: string[]) {
     setChecking((current) => new Set([...current, ...keys]));
-    setFailed((current) => new Set([...current].filter((k) => !keys.includes(k))));
+    setFailed((current) => new Map([...current].filter(([k]) => !keys.includes(k))));
     let latest = followed;
     let changed = 0;
     // One at a time keeps within the rate limit and shows progress card by card.
@@ -376,8 +377,11 @@ export function BillsPage() {
         if (update && update !== entry.update) changed += 1;
         latest = latest.map((e) => (e.key === key ? { ...e, bill: next, checkedAt: new Date().toISOString(), update } : e));
         save(latest);
-      } catch {
-        setFailed((current) => new Set([...current, key]));
+      } catch (e) {
+        // Show the real reason (busy, budget, a setup problem) rather than
+        // always "try again in a minute".
+        const message = e instanceof Error && e.message ? e.message : t.billCheckFailed;
+        setFailed((current) => new Map([...current, [key, message]]));
       } finally {
         setChecking((current) => new Set([...current].filter((k) => k !== key)));
       }
@@ -540,7 +544,7 @@ export function BillsPage() {
                     t={t}
                     language={language}
                     checking={checking.has(entry.key)}
-                    failed={failed.has(entry.key)}
+                    failed={failed.get(entry.key) ?? null}
                     onCheck={() => void check([entry.key])}
                     onUnfollow={() => save(followed.filter((e) => e.key !== entry.key))}
                     onSeen={() => save(followed.map((e) => (e.key === entry.key ? { ...e, update: null } : e)))}

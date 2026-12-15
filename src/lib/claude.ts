@@ -47,10 +47,17 @@ function pointsAtMeta(url: string | undefined) {
   }
 }
 
+// A key pasted into a dashboard often brings along spaces, a line break or
+// quotes, and the AI provider then rejects it. Only the key itself is kept.
+export function cleanKey(raw: string | undefined): string | undefined {
+  const key = raw?.trim().replace(/^["']+|["']+$/g, "").trim();
+  return key || undefined;
+}
+
 export function getProvider(env: NodeJS.ProcessEnv = process.env): Provider {
   const webSearch = env.CIVICA_WEB_SEARCH !== "off";
   if (env.CIVICA_PROVIDER === "meta" || pointsAtMeta(env.ANTHROPIC_BASE_URL)) {
-    const key = env.META_AI_API_KEY || env.ANTHROPIC_AUTH_TOKEN || env.MODEL_API_KEY;
+    const key = cleanKey(env.META_AI_API_KEY) || cleanKey(env.ANTHROPIC_AUTH_TOKEN) || cleanKey(env.MODEL_API_KEY);
     const baseURL =
       env.META_AI_BASE_URL || (pointsAtMeta(env.ANTHROPIC_BASE_URL) ? env.ANTHROPIC_BASE_URL : undefined);
     return {
@@ -67,11 +74,11 @@ export function getProvider(env: NodeJS.ProcessEnv = process.env): Provider {
   return {
     name: "anthropic",
     model: env.CIVICA_MODEL || "claude-opus-5-5",
-    key: env.ANTHROPIC_API_KEY,
+    key: cleanKey(env.ANTHROPIC_API_KEY),
     keyVars: "ANTHROPIC_API_KEY",
     anthropicExtras: true,
     webSearch,
-    createClient: () => new Anthropic({ timeout: REQUEST_TIMEOUT_MS }),
+    createClient: () => new Anthropic({ apiKey: cleanKey(env.ANTHROPIC_API_KEY), timeout: REQUEST_TIMEOUT_MS }),
   };
 }
 
@@ -422,7 +429,10 @@ function toCivicaError(error: unknown): CivicaError {
   if (error instanceof CivicaError) return error;
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
     console.error("AI provider credentials rejected", providerMessage(error));
-    return new CivicaError("Civica's AI service isn't set up correctly. Please try again later.", 500);
+    // The code says which (never the key): "ai_key_invalid" means the provider
+    // doesn't recognise the key; "ai_key_no_access" means it lacks permission.
+    const code = error instanceof Anthropic.AuthenticationError ? "ai_key_invalid" : "ai_key_no_access";
+    return new CivicaError("Civica's AI service isn't set up correctly. Please try again later.", 500, code);
   }
   if (error instanceof Anthropic.RateLimitError) {
     return new CivicaError("Civica is busy right now. Please wait a minute and try again.", 429);

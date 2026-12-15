@@ -34,6 +34,16 @@ function mockResponses(...responses: FakeMessage[]) {
 
 const followUp = { answer: "Cloture needs 60 votes [1].", sources: [] };
 
+describe("API key cleanup", () => {
+  it("drops spaces, line breaks and quotes that come along with a pasted key", async () => {
+    const { cleanKey } = await import("./claude");
+    expect(cleanKey('  "sk-ant-abc123"\n')).toBe("sk-ant-abc123");
+    expect(cleanKey("sk-ant-abc123")).toBe("sk-ant-abc123");
+    expect(cleanKey("   ")).toBeUndefined();
+    expect(cleanKey(undefined)).toBeUndefined();
+  });
+});
+
 describe("research", () => {
   beforeEach(() => {
     process.env.ANTHROPIC_API_KEY = "test-key";

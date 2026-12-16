@@ -54,6 +54,18 @@ export function cleanKey(raw: string | undefined): string | undefined {
   return key || undefined;
 }
 
+// What the server's AI key setup looks like, for the logs. Never the key:
+// only its prefix, its length and which related settings exist.
+function describeKeySetup(env: NodeJS.ProcessEnv = process.env) {
+  const key = cleanKey(env.ANTHROPIC_API_KEY) ?? "";
+  return {
+    provider: getProvider(env).name,
+    anthropicKeyStartsWith: key ? key.slice(0, 7) : "(missing)",
+    anthropicKeyLength: key.length,
+    alsoSet: ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CIVICA_PROVIDER", "META_AI_API_KEY"].filter((name) => env[name]),
+  };
+}
+
 export function getProvider(env: NodeJS.ProcessEnv = process.env): Provider {
   const webSearch = env.CIVICA_WEB_SEARCH !== "off";
   if (env.CIVICA_PROVIDER === "meta" || pointsAtMeta(env.ANTHROPIC_BASE_URL)) {
@@ -78,7 +90,16 @@ export function getProvider(env: NodeJS.ProcessEnv = process.env): Provider {
     keyVars: "ANTHROPIC_API_KEY",
     anthropicExtras: true,
     webSearch,
-    createClient: () => new Anthropic({ apiKey: cleanKey(env.ANTHROPIC_API_KEY), timeout: REQUEST_TIMEOUT_MS }),
+    // Only ANTHROPIC_API_KEY is used: a leftover ANTHROPIC_AUTH_TOKEN or
+    // ANTHROPIC_BASE_URL (from a Meta setup) would otherwise be picked up by the
+    // SDK and sent along or used instead.
+    createClient: () =>
+      new Anthropic({
+        apiKey: cleanKey(env.ANTHROPIC_API_KEY),
+        authToken: null,
+        baseURL: "https://api.anthropic.com",
+        timeout: REQUEST_TIMEOUT_MS,
+      }),
   };
 }
 
@@ -428,7 +449,7 @@ function isBillingError(error: InstanceType<typeof Anthropic.APIError>) {
 function toCivicaError(error: unknown): CivicaError {
   if (error instanceof CivicaError) return error;
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-    console.error("AI provider credentials rejected", providerMessage(error));
+    console.error("AI provider credentials rejected", providerMessage(error), describeKeySetup());
     // The code says which (never the key): "ai_key_invalid" means the provider
     // doesn't recognise the key; "ai_key_no_access" means it lacks permission.
     const code = error instanceof Anthropic.AuthenticationError ? "ai_key_invalid" : "ai_key_no_access";
